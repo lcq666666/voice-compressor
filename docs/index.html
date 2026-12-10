@@ -266,11 +266,19 @@
     <script>
       (function () {
         "use strict";
-        // Engine files load straight from the CDN ESM builds. They must not be
-        // fetched into blob URLs first: the UMD worker cannot import a blob
-        // core ("Cannot find module 'blob:...'"), which is what broke loading.
+        // Engine loading, no blob URLs anywhere near worker/core/wasm:
+        // a blob module worker fails in real browsers with
+        // "Cannot find module 'blob:...'" (seen on GitHub Pages).
+        // The worker starts from the real same-origin file
+        // assets/ffmpeg-worker.js, which imports the CDN ESM worker;
+        // core and wasm load directly from their CDN ESM addresses.
+        // Exporting this page elsewhere (e.g. GitHub Pages docs/) must
+        // copy assets/ffmpeg-worker.js along, at the same relative path.
         var FFMPEG_ESM = "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/index.js";
-        var WORKER_ESM = "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/worker.js";
+        // Must be an absolute same-origin URL: @ffmpeg/ffmpeg resolves a
+        // relative classWorkerURL against its own CDN module URL, which
+        // makes the worker cross-origin and the browser refuses it.
+        var WORKER_FILE = new URL("assets/ffmpeg-worker.js", document.baseURI).href;
         var CORE_JS = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.9/dist/esm/ffmpeg-core.js";
         var CORE_WASM = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.9/dist/esm/ffmpeg-core.wasm";
 
@@ -556,7 +564,6 @@
           engineFill.className = "fill loading";
           engineFill.style.width = "";
           var ff = null;
-          var workerShimUrl = null;
           enginePromise = import(FFMPEG_ESM).then(function (mod) {
             ff = new mod.FFmpeg();
             ffmpeg = ff;
@@ -572,16 +579,13 @@
                 updateProgressDom(currentItem);
               }
             });
-            // Browsers refuse to start a Worker from a cross-origin CDN URL,
-            // so the worker itself starts from a one-line same-origin shim
-            // that imports the CDN ESM worker. The worker, core and wasm all
-            // load directly from their CDN ESM addresses, never via blob.
-            workerShimUrl = URL.createObjectURL(new Blob(
-              ['import "' + WORKER_ESM + '";'],
-              { type: "text/javascript" }
-            ));
+            // Browsers refuse to start a Worker from a cross-origin CDN
+            // URL, so the worker starts from the real same-origin file
+            // assets/ffmpeg-worker.js (one import line to the CDN worker).
+            // Never build this URL from a Blob: that is exactly what
+            // produced "Cannot find module 'blob:...'" on GitHub Pages.
             return ff.load({
-              classWorkerURL: workerShimUrl,
+              classWorkerURL: WORKER_FILE,
               coreURL: CORE_JS,
               wasmURL: CORE_WASM
             });
@@ -595,7 +599,6 @@
             enginePromise = null;
             if (ffmpeg === ff) ffmpeg = null;
             if (ff) { try { ff.terminate(); } catch (e) { /* already gone */ } }
-            if (workerShimUrl) URL.revokeObjectURL(workerShimUrl);
             engineFill.className = "fill";
             engineFill.style.width = "0%";
             engineText.textContent = "引擎下载失败：" + (err && err.message ? err.message : err) + "。检查网络后重试。";
