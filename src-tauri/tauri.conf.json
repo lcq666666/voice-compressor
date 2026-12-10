@@ -46,7 +46,8 @@
       },
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
-      }
+      },
+      "wix": { "language": "zh-CN" }
     }
   },
   "identifier": "com.lcq.voice-compressor",
