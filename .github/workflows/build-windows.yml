@@ -36,7 +36,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: 准备 ffmpeg / ffprobe sidecar
-        shell: powershell
+        shell: pwsh
         run: .\scripts\prepare-sidecar.ps1
 
       - name: 装前端依赖
