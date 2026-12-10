@@ -1,0 +1,60 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' asset: https://asset.localhost; style-src 'self' 'unsafe-inline'"
+    },
+    "windows": [
+      {
+        "height": 680,
+        "minHeight": 560,
+        "minWidth": 820,
+        "resizable": true,
+        "title": "语音压缩助手",
+        "width": 960
+      }
+    ]
+  },
+  "build": {
+    "beforeBuildCommand": "npm run build",
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "frontendDist": "../dist"
+  },
+  "bundle": {
+    "active": true,
+    "category": "Multimedia",
+    "externalBin": [
+      "binaries/ffmpeg",
+      "binaries/ffprobe"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "longDescription": "语音压缩助手：拖入 MP3、M4A、AAC、WAV、FLAC、Opus、OGG 等录音，填一个目标大小（默认 30 MB），自动检测单声道、按目标算码率，用 ffmpeg 压到目标以下。原文件永远不动，全程离线。",
+    "shortDescription": "把语音录音压到目标大小以下",
+    "targets": [
+      "nsis",
+      "msi"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    }
+  },
+  "identifier": "com.lcq.voice-compressor",
+  "plugins": {
+    "shell": {
+      "open": true
+    }
+  },
+  "productName": "语音压缩助手",
+  "version": "0.1.0"
+}
