@@ -1,0 +1,46 @@
+# 语音压缩助手：Linux 检查（GitHub Actions）
+#
+# 在 Linux 上能验证的都在这里跑：前端构建、Rust 单测、cargo check。
+# Windows 打包不在这里做，见 build-windows.yml。
+# Tauri 在 Linux 上需要 webkit2gtk 等系统库，下面先装好。
+name: check-linux
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 取代码
+        uses: actions/checkout@v4
+
+      - name: 装 Tauri Linux 系统依赖
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
+            patchelf libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libgtk-3-dev
+
+      - name: 装 Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: 装 Rust 稳定版
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: 装前端依赖
+        run: npm ci
+
+      - name: 前端构建
+        run: npm run build
+
+      - name: Rust 单测（码率、文件名、跳过判断等）
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Rust 检查
+        run: cargo check --manifest-path src-tauri/Cargo.toml
