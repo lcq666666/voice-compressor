@@ -1,0 +1,10 @@
+# 这里放 ffmpeg / ffprobe 的 sidecar 二进制（Windows 打包用）。
+#
+# 不要把二进制文件提交进仓库（.gitignore 已排除）。在 Windows 打包前，
+# 先跑 `scripts/prepare-sidecar.ps1`，它会从 gyan.dev 下精简版，
+# 解压后改名成 Tauri 要的格式：
+#   ffmpeg-x86_64-pc-windows-msvc.exe
+#   ffprobe-x86_64-pc-windows-msvc.exe
+#
+# 开发机上如果这里是空的，程序会回落到系统 PATH 里的 ffmpeg，
+# 并在界面和日志里写明用的是系统 ffmpeg（见 src-tauri/src/ffmpeg.rs）。
