@@ -23,7 +23,7 @@
   },
   "bundle": {
     "active": true,
-    "category": "Multimedia",
+    "category": "Music",
     "externalBin": [
       "binaries/ffmpeg",
       "binaries/ffprobe"
