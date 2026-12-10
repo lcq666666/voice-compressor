@@ -1,0 +1,20 @@
+# 依赖与构建产物
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+
+# ffmpeg / ffprobe sidecar 二进制：体积几十 MB，绝不提交进仓库。
+# 在 Windows 上打包前先跑 scripts/prepare-sidecar.ps1 下载并改名。
+# 具体来源和步骤见 scripts/prepare-sidecar.ps1 和 README.md。
+src-tauri/binaries/*.exe
+src-tauri/binaries/ffmpeg-*
+src-tauri/binaries/ffprobe-*
+!src-tauri/binaries/.gitkeep
+
+# 系统与编辑器文件
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+*.log
