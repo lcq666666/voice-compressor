@@ -6,7 +6,6 @@
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="data:," />
     <title>强哥月圆压缩助手</title>
-    <script src="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/umd/ffmpeg.js"></script>
     <style>
       :root {
         color-scheme: light dark;
@@ -145,6 +144,8 @@
       .engine.show { display: block; }
       .track { height: 8px; border-radius: 4px; background: var(--bar-track); overflow: hidden; margin-top: 6px; }
       .fill { height: 100%; width: 0%; background: var(--accent); border-radius: 4px; transition: width 0.2s; }
+      .fill.loading { width: 40%; transition: none; animation: engine-slide 1.2s ease-in-out infinite alternate; }
+      @keyframes engine-slide { from { margin-left: 0; } to { margin-left: 60%; } }
 
       .empty { color: var(--muted); text-align: center; padding: 34px 12px; }
       .empty .t { color: var(--ink); font-weight: 600; margin-bottom: 4px; }
@@ -188,7 +189,7 @@
       .queue-head h2 { margin: 0; }
       footer.note { color: var(--muted); font-size: 0.87rem; margin: 18px 2px 0; max-width: 52em; }
       .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-      @media (prefers-reduced-motion: reduce) { .fill, .drop { transition: none; } }
+      @media (prefers-reduced-motion: reduce) { .fill, .drop { transition: none; } .fill.loading { animation: none; } }
     </style>
   </head>
   <body>
@@ -265,9 +266,13 @@
     <script>
       (function () {
         "use strict";
-        var FFMPEG_JS = "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/umd/814.ffmpeg.js";
-        var CORE_JS = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.9/dist/umd/ffmpeg-core.js";
-        var CORE_WASM = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.9/dist/umd/ffmpeg-core.wasm";
+        // Engine files load straight from the CDN ESM builds. They must not be
+        // fetched into blob URLs first: the UMD worker cannot import a blob
+        // core ("Cannot find module 'blob:...'"), which is what broke loading.
+        var FFMPEG_ESM = "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/index.js";
+        var WORKER_ESM = "https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.15/dist/esm/worker.js";
+        var CORE_JS = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.9/dist/esm/ffmpeg-core.js";
+        var CORE_WASM = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.9/dist/esm/ffmpeg-core.wasm";
 
         var drop = document.getElementById("drop");
         var picker = document.getElementById("picker");
@@ -543,50 +548,18 @@
         });
 
         // ---------- engine ----------
-        function fetchAsBlobUrl(url, mime, onProgress) {
-          return fetch(url).then(function (res) {
-            if (!res.ok) throw new Error("下载失败（" + res.status + "）");
-            var total = Number(res.headers.get("content-length")) || 0;
-            if (!res.body || !res.body.getReader) {
-              return res.blob().then(function (b) { return URL.createObjectURL(new Blob([b], { type: mime })); });
-            }
-            var reader = res.body.getReader();
-            var chunks = [], received = 0;
-            function pump() {
-              return reader.read().then(function (r) {
-                if (r.done) {
-                  return URL.createObjectURL(new Blob(chunks, { type: mime }));
-                }
-                chunks.push(r.value);
-                received += r.value.length;
-                if (onProgress) onProgress(received, total);
-                return pump();
-              });
-            }
-            return pump();
-          });
-        }
-
         function loadEngine() {
           if (ffmpeg && ffmpeg.loaded) return Promise.resolve(ffmpeg);
           if (enginePromise) return enginePromise;
-          if (typeof FFmpegWASM === "undefined") {
-            return Promise.reject(new Error("压缩引擎没加载上，检查一下网络再刷新页面。"));
-          }
           engineBox.classList.add("show");
-          engineText.textContent = "第一次用，正在下载压缩引擎（约 32 MB）…";
-          engineFill.style.width = "2%";
-          enginePromise = Promise.all([
-            fetchAsBlobUrl(FFMPEG_JS, "text/javascript"),
-            fetchAsBlobUrl(CORE_JS, "text/javascript"),
-            fetchAsBlobUrl(CORE_WASM, "application/wasm", function (got, total) {
-              var pct = total ? Math.min(97, Math.round(got / total * 100)) : 50;
-              engineFill.style.width = pct + "%";
-              engineText.textContent = "第一次用，正在下载压缩引擎… " + fmtSize(got) +
-                (total ? " / " + fmtSize(total) : "");
-            })
-          ]).then(function (urls) {
-            var ff = new FFmpegWASM.FFmpeg();
+          engineText.textContent = "第一次用，正在下载压缩引擎（约 32 MB），稍等一下…";
+          engineFill.className = "fill loading";
+          engineFill.style.width = "";
+          var ff = null;
+          var workerShimUrl = null;
+          enginePromise = import(FFMPEG_ESM).then(function (mod) {
+            ff = new mod.FFmpeg();
+            ffmpeg = ff;
             ff.on("log", function (e) {
               if (currentItem) {
                 currentItem.log.push(e.message);
@@ -599,21 +572,33 @@
                 updateProgressDom(currentItem);
               }
             });
+            // Browsers refuse to start a Worker from a cross-origin CDN URL,
+            // so the worker itself starts from a one-line same-origin shim
+            // that imports the CDN ESM worker. The worker, core and wasm all
+            // load directly from their CDN ESM addresses, never via blob.
+            workerShimUrl = URL.createObjectURL(new Blob(
+              ['import "' + WORKER_ESM + '";'],
+              { type: "text/javascript" }
+            ));
             return ff.load({
-              classWorkerURL: urls[0],
-              coreURL: urls[1],
-              wasmURL: urls[2]
-            }).then(function () {
-              ffmpeg = ff;
-              engineFill.style.width = "100%";
-              engineText.textContent = "引擎准备好了。";
-              setTimeout(function () { engineBox.classList.remove("show"); }, 1600);
-              return ff;
+              classWorkerURL: workerShimUrl,
+              coreURL: CORE_JS,
+              wasmURL: CORE_WASM
             });
+          }).then(function () {
+            engineFill.className = "fill";
+            engineFill.style.width = "100%";
+            engineText.textContent = "引擎准备好了。";
+            setTimeout(function () { engineBox.classList.remove("show"); }, 1600);
+            return ff;
           }).catch(function (err) {
             enginePromise = null;
-            engineText.textContent = "引擎下载失败：" + (err && err.message ? err.message : err) + "。检查网络后重试。";
+            if (ffmpeg === ff) ffmpeg = null;
+            if (ff) { try { ff.terminate(); } catch (e) { /* already gone */ } }
+            if (workerShimUrl) URL.revokeObjectURL(workerShimUrl);
+            engineFill.className = "fill";
             engineFill.style.width = "0%";
+            engineText.textContent = "引擎下载失败：" + (err && err.message ? err.message : err) + "。检查网络后重试。";
             throw err;
           });
           return enginePromise;
@@ -728,8 +713,12 @@
           }).catch(function (err) {
             queue.forEach(function (item) {
               if (item.status === "working" || item.status === "waiting") {
-                item.status = "error";
-                item.error = "压缩引擎没准备好：" + (err && err.message ? err.message : "网络问题") + "，检查网络后再试。";
+                if (cancelled) {
+                  item.status = "cancelled";
+                } else {
+                  item.status = "error";
+                  item.error = "压缩引擎没准备好：" + (err && err.message ? err.message : "网络问题") + "，检查网络后再试。";
+                }
               }
             });
           }).then(function () {
